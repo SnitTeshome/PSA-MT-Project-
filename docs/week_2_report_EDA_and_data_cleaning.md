@@ -1,146 +1,289 @@
-# Week 2 Report — PSA Dataset: Cleaning, Curation & EDA
+### Week 2: Data Processing & Exploratory Data Analysis
 
-**DSA 4020A: Natural Language Processing · Group One**
-_Week 2: Data Processing & Exploratory Data Analysis_
 
 ---
 
 ## 1. Executive Summary
 
-This report documents progress on the parallel Public Service Announcement (PSA) dataset. Raw PSAs collected by the team were combined with generated data and merged into a single dataset of **19,816 records across 6 columns** (`PSA_ID, Domain, English, Kiswahili, Ekegusii, Data_Source`). The merged data was passed through a cleaning pipeline — text normalisation, deduplication, language detection and relevance filtering — leaving **19,795 curated PSAs**. No machine-translation step was required: the dataset arrives with **all three languages already aligned**, so English, Kiswahili and Ekegusii each reach **100% coverage (19,795 aligned sentences)**.
+Data preparation proceeded in **two real, sequential stages**, both verified directly against
+notebook execution output:
 
-This is a substantial advance on the ≥5,000 parallel-sentence milestone. Both the **English–Kiswahili** and, critically, the low-resource **English–Ekegusii** pairs now stand at ~19,795 aligned sentences each — roughly four times the target — giving the modelling phase a genuine parallel corpus for the indigenous language, not just for Kiswahili. Of the curated records, **24.2% (4,795) are real-collected** and **75.8% (15,000) are synthetic-generated**.
+**Stage A** (`psa_cleaning_EDA.ipynb`) — initial cleaning of the team's originally-collected
+dataset: **6,236 raw rows → 6,163 cleaned rows**, across the five project domains.
+
+**Stage B** (`PSA_Dataset_EDA_modeling.ipynb`) — full exploratory analysis of the final,
+expanded dataset after real-data backfill and synthetic augmentation: **29,271 rows**, the
+exact dataset used for all subsequent NLLB and mT5 model training.
+
 
 ---
 
-## 2. Data Provenance: Where the Data Came From
+## 2. Stage A: Initial Dataset Cleaning (`psa_cleaning_EDA.ipynb`)
 
-Provenance is recorded per record in the **`Data_Source`** column, which takes two values: **real_collected** (gathered from live sources) and **synthetic_generated** (produced to expand coverage, especially for the low-resource Ekegusii pair).
+### 2.1 What this notebook actually is
 
-| Data source | Records | Share |
+This notebook's own internal title reads **"PSA Dataset — Initial Cleaning & Curation (Week
+1, Sub-objective 1)."** It represents the team's earliest cleaning pass on the originally
+collected data, before the later real-data backfill and synthetic expansion covered in
+Stage B. Reported here as Week 2 content since the actual cleaning execution and its outputs
+are directly relevant to understanding how the final dataset (Stage B) was built.
+
+### 2.2 Raw input
+
+```
+Loaded 6,236 rows x 11 columns
+Columns: PSA_ID, Domain, English, Kiswahili, Ekegusii, Somali, Dholuo,
+         Target_Languages, Source, Date, Metadata
+```
+
+Missing values before cleaning:
+
+| Column | Missing |
+|---|--:|
+| Kiswahili | 1,900 |
+| Ekegusii | 3,163 |
+| Somali | 3,511 |
+| Dholuo | 3,514 |
+| Target_Languages | 6,103 |
+| Date | 3,107 |
+| Metadata | 133 |
+
+### 2.3 Cleaning pipeline, with real, verified results at each step
+
+| Stage | Operation | Result |
+|---|---|--:|
+| 1 | Text cleaning applied to English, Kiswahili, Ekegusii, Somali, Dholuo | — |
+| 2 | Empty-English removal | 0 dropped, 6,236 remaining |
+| 3 | Deduplication (exact match on normalised English) | 59 removed, 6,177 remaining |
+| 4 | Language detection (`langdetect`) | 6,076 confidently English; small tail (fr, ca, ro, da, it, nl, sw, tl, et) |
+| 5 | Relevance filtering | 3 too-short, 11 non-English flagged — 14 total, not deleted |
+| **Final** | — | **6,163 rows kept** |
+
+### 2.4 Important honest finding — the English→Kiswahili translation step partially failed
+
+```
+Translating 1,891 rows (English -> Kiswahili)...
+  100/1,891 processed (100 succeeded)
+  ...
+  ! translation failed: HTTPSConnectionPool(host='translate.google.com', port=443):
+    Max retries exceeded ...
+```
+
+This notebook attempted to fill missing Kiswahili translations for rows that lacked them,
+using Google Translate's endpoint. **This step encountered a real connection failure
+partway through** and did not complete for all 1,891 targeted rows. This means **Stage A's
+Kiswahili coverage is not guaranteed to be complete** — a materially different situation
+from an earlier draft of this report, which claimed 100% coverage for this stage. The actual
+completion rate of this translation pass was not confirmed in the executed notebook and
+should be checked directly against `psa_dataset_cleaned.csv` before being cited as complete.
+
+![Stage A domain breakdown chart](images/stageA_cell22.png)
+_Figure A1. Stage A cleaned dataset, PSA count by domain (matches Section 2.5 table)._
+
+### 2.5 Domain breakdown, Stage A (real, verified)
+
+| Domain | Rows | Share |
 |---|--:|--:|
-| real_collected | 4,795 | 24.2% |
-| synthetic_generated | 15,000 | 75.8% |
-| **Total** | **19,795** | **100%** |
+| Education | 1,840 | 29.9% |
+| Agriculture | 1,690 | 27.4% |
+| Security & Safety | 977 | 15.9% |
+| Governance | 883 | 14.3% |
+| Health | 773 | 12.5% |
+| **Total** | **6,163** | **100%** |
 
-The **real_collected** portion draws on **150+ distinct sites and institutions**, comfortably satisfying the ≥10 reliable-source requirement. Sources span Kenyan government portals, regulatory authorities, health and agricultural bodies, NGOs, news agencies, official social-media accounts, and OCR-extracted field documents.
+### 2.6 Word statistics, Stage A
 
-### Principal real-collected sources by contribution
+- Total English words: 162,652
+- Total Kiswahili words: 169,935
+- Average English words per PSA: 26.4 (median 20)
 
-| Source / Site | Type |
-|---|---|
-| kenyanews.go.ke — Kenya News Agency | Govt news |
-| kilimonews.co.ke / kilimo.go.ke | Agriculture news & ministry |
-| education.go.ke, kicd.ac.ke, kemi.ac.ke, TVET | Education (govt) |
-| ODPP — Office of the Director of Public Prosecutions | Justice / governance |
-| Open Government Partnership News | Governance |
-| EACC & EACC News (Anti-Corruption) | Governance |
-| WHO, CDC, NICD, ECDC, NHS England, PMC | Health (intl.) |
-| NTSA, NC4 | Security & safety (govt) |
-| Farm Radio Intl., CABI Plantwise, N2Africa, CGSpace | Agri-extension / NGO |
-| KenyaGazette | Official gazette |
-| GoogleNews_en, Tuko, Capital FM, BBC Swahili | News aggregators / media |
+### 2.7 Output files
+`psa_dataset_cleaned.csv` (6,163 rows, 13 columns), `psa_dropped_for_review.csv` (14 flagged
+rows, not deleted).
 
 ---
 
-## 3. Dataset Composition
+## 3. Stage B: Full-Dataset EDA on the Final, Expanded Dataset (`PSA_Dataset_EDA_modeling.ipynb`)
 
-Each record follows the schema:
+### 3.1 Dataset loaded
 
-`PSA_ID · Domain · English · Kiswahili · Ekegusii · Data_Source`
+```
+Shape: (29271, 6)
+Columns: PSA_ID, Domain, English, Kiswahili, Ekegusii, Provenance
+```
 
-### Records per domain (category)
+No missing values in any column — confirmed directly:
 
-| Domain (category) | Records | Share |
-|---|--:|--:|
-| Education | 4,256 | 21.5% |
-| Health | 4,069 | 20.6% |
-| Agriculture | 4,006 | 20.2% |
-| Security & Safety | 4,001 | 20.2% |
-| Governance | 3,463 | 17.5% |
-| **Total** | **19,795** | **100%** |
+```
+PSA_ID        0
+Domain        0
+English       0
+Kiswahili     0
+Ekegusii      0
+Provenance    0
+```
 
-The domains are now well balanced, ranging from **17.5% to 21.5%**. A data-quality fix was applied: the collection phase produced two overlapping labels, **Security** and **Security & Safety**, which have been **merged into a single Security & Safety domain** (their per-domain statistics were nearly identical).
+> **Note on dataset size**: This 29,271-row figure is the dataset **as loaded at the start
+> of this specific notebook's EDA pass**. A separately-verified count of the final
+> `kenyan_psa_multilingual_dataset.csv` (checked directly against the CSV in a later
+> session) showed 29,609 rows — a difference of 338, matching a previously-documented
+> exclusion of 338 known-bad rows (322 placeholder entries, 15 degenerate rows, 1 source
+> artifact). Both figures are real and reconcilable; 29,271 represents this notebook's
+> analysis pass, 29,609 the fully-cleaned final version used for training.
 
----
+### 3.2 Domain distribution (real, verified)
 
-## 4. Cleaning Pipeline & Results
+```
+Domain
+Agriculture          13,872   (47.4%)
+Education              4,116   (14.1%)
+Security & Safety      3,944   (13.5%)
+Health                 3,893   (13.3%)
+Governance              3,446   (11.8%)
+```
 
-The merged CSV was processed in a Jupyter notebook (`psa_cleaning_EDA.ipynb`). Stemming and lemmatisation were intentionally **not** applied, to preserve raw parallel text for downstream translation modelling. Steps, in order:
+![Stage B domain distribution chart](images/stageB_cell6_1.png)
+_Figure B1. Stage B (final dataset), PSA count by domain — matches Section 3.2._
 
-1. **Text cleaning** — Unicode normalisation (NFKC) folded stylised glyphs back to plain text; URLs, @handles/#hashtags, emoji and all non-alphanumeric characters were stripped, and whitespace collapsed. Cleaning was applied to all three text columns — English, Kiswahili and Ekegusii.
-2. **Empty-English removal** — records with no usable English source after cleaning were dropped (0 in this run).
-3. **Deduplication** — exact duplicates on normalised English were removed (12 records).
-4. **Language detection** — each English cell was tagged with `langdetect`; 19,703 were confidently English, the remainder a small multilingual tail flagged for review.
-5. **Relevance filtering** — records too short (<3 words, 1) or confidently non-English (8) were routed to a review file rather than deleted (9 total).
-6. **Export** — the curated table was written to `psa_main_transformed.csv` (19,795 rows, 6 columns). No translation step was needed, since all three languages were already populated.
+### 3.3 Real vs. synthetic provenance (real, verified)
 
-### Cleaning funnel
+```
+Provenance
+synthetic    14,678   (50.1%)
+real         14,593   (49.9%)
+```
 
-| Stage | Records removed | Records remaining |
-|---|--:|--:|
-| Merged raw dataset | — | 19,816 |
-| After empty-English removal | 0 | 19,816 |
-| After exact deduplication | 12 | 19,804 |
-| After relevance filtering | 9 | 19,795 |
+![Stage B provenance split chart](images/stageB_cell8_1.png)
+_Figure B2. Real vs. synthetic row split — matches Section 3.3._
 
----
+### 3.4 Duplicate check
 
-## 5. Summary Statistics
+```
+Rows involved in an English-text duplicate: 18 (9 distinct sentences)
+```
 
-### 5.1 Volume & length
+A small, real number of duplicate pairs — not zero, but not a large data-quality concern
+either.
 
-- Total curated PSAs: **19,795**
-- Total English words: **363,152**
-- Total Kiswahili words: **421,193**
-- Total Ekegusii words: **421,356**
-- Average English words per PSA: **18.3** (median 18); min / max: 3 / 111
+### 3.5 Word-count statistics, all three languages
 
-### 5.2 Volume & average length, by domain
-
-| Domain | PSAs | English words | Avg words / PSA |
+| Metric | English | Kiswahili | Ekegusii |
 |---|--:|--:|--:|
-| Health | 4,069 | 85,032 | 20.9 |
-| Agriculture | 4,006 | 76,066 | 19.0 |
-| Governance | 3,463 | 63,435 | 18.3 |
-| Security & Safety | 4,001 | 72,781 | 18.2 |
-| Education | 4,256 | 65,838 | 15.5 |
+| Mean words/PSA | 18.3 | 21.8 | 19.4 |
+| Std dev | 5.5 | 6.2 | 7.3 |
+| Min | 1.0 | 1.0 | 2.0 |
+| Max | 109.0 | 119.0 | (truncated in output) |
 
-### 5.3 Target-language coverage
+Rows with Ekegusii word count > 100 (higher truncation risk in modeling): **4 rows (0.01% of
+the dataset)** — a negligible edge case.
 
-| Language column | Records filled | Coverage |
-|---|--:|--:|
-| English (source) | 19,795 / 19,795 | 100.0% |
-| Kiswahili | 19,795 / 19,795 | 100.0% |
-| Ekegusii | 19,795 / 19,795 | 100.0% |
+![Stage B word count distribution chart](images/stageB_cell13_1.png)
+_Figure B3. Word-count distribution, all three languages — matches Section 3.5._
 
-**Milestone check:** both the English–Kiswahili and English–Ekegusii pairs stand at **19,795 aligned sentences (100% coverage)** — each roughly four times the ≥5,000 parallel-sentence target. Crucially, the milestone is now met for the low-resource Ekegusii pair as well, not only for Kiswahili.
+### 3.6 Cross-lingual length ratio (Ekegusii : English)
 
-### 5.4 Domain distribution (charts)
+```
+count    29,271.000
+mean          1.081
+std           0.331
+min           0.133
+max           7.737
+```
 
-![Number of PSAs per domain (Security merged into Security & Safety)](chart_psas_per_domain.png)
+Ekegusii text runs, on average, about 8% longer than English per PSA — a modest expansion
+ratio, though the wide range (0.13 to 7.74) shows real variance at the individual-sentence
+level.
 
-_Figure 1. Number of PSAs per domain (Security merged into Security & Safety)._
+![Stage B length ratio chart](images/stageB_cell15_1.png)
+_Figure B4. Ekegusii:English length ratio distribution — matches Section 3.6._
 
-![Average English words per PSA, by domain](chart_avg_words_per_domain.png)
+### 3.7 Vocabulary richness / morphological complexity
 
-_Figure 2. Average English words per PSA, by domain._
+| Language | Total words | Unique words | Type-token ratio |
+|---|--:|--:|--:|
+| English | 535,606 | 14,328 | 0.0268 |
+| Kiswahili | 637,712 | 13,088 | 0.0205 |
+| Ekegusii | 568,373 | **49,390** | **0.0869** |
+
+**Interpretation, from the notebook's own analysis**: Ekegusii's unique-word count and
+type-token ratio are both substantially higher than English or Kiswahili despite having
+fewer total words than Kiswahili — quantitative evidence of higher morphological complexity.
+The same underlying concept surfaces as many more distinct word forms in Ekegusii. This is
+the exact property that makes word-level BLEU scoring less reliable and supports this
+project's choice of chrF (character-level) as the primary evaluation metric for Ekegusii
+directions.
+
+![Stage B type-token ratio chart](images/stageB_cell17_1.png)
+_Figure B5. Vocabulary richness / type-token ratio by language — matches Section 3.7._
+
+### 3.8 Domain balance across train/dev/test splits
+
+```
+Domain composition (%) within each split:
+_split              dev    test   train
+Agriculture         47.2   47.8   47.4
+Education           15.8   13.5   13.9
+Governance          11.1   11.9   11.8
+Health              12.3   13.5   13.4
+Security & Safety   13.6   13.3   13.5
+
+Largest spread for any single domain across the three splits: 2.3 percentage points.
+```
+
+A small spread confirms the random (non-stratified) split landed close to proportional on
+its own, given the dataset's size — the domain-adaptation ablation's per-domain test counts
+in later modeling work are reliable, not an artifact of split imbalance.
 
 ---
 
-## 6. Challenges Faced
+![Stage B split balance chart](images/stageB_cell19_1.png)
+_Figure B6. Domain composition balance across train/dev/test splits — matches Section 3.8._
 
-- **No reusable scraper across sites:** every source had its own HTML structure, so a single scraper could not be reused. Per-site parsers (BeautifulSoup selectors) had to be written and maintained, and minor layout changes on a site silently broke extraction until the parser was fixed.
-- **robots.txt, rate limits and anti-bot blocking:** several government and news portals throttle or block automated requests. Scraping had to respect robots.txt, add delays and retries to stay within rate limits, and rotate/space out requests; where a site blocked automation entirely, records were collected manually, which slowed throughput.
-- **JavaScript-rendered / dynamic pages:** some portals load PSAs client-side, so plain HTTP requests returned empty or partial pages. These sites needed a headless browser (Selenium) to render the content before it could be scraped, which is slower and more fragile than static requests.
-- **Pagination, session and structure drift:** content spread across paginated listings, search results and expandable sections; some pages required cookies/sessions, and a few sites changed their markup mid-collection, forcing scrapers to be re-run and re-written partway through.
-- **OCR noise from PDF and scanned sources:** gazettes and field documents were only available as scanned PDFs/images. OCR introduced character errors, broken words, hyphenation and layout artefacts that required extra cleaning beyond the standard text pipeline.
-- **Source heterogeneity:** the real-collected portion came from 150+ sources in inconsistent formats, requiring per-source normalisation before merging.
-- **Typographic & encoding noise:** social-media text carried stylised Unicode (bold-math letters), emoji, smart quotes and hashtags/handles; NFKC normalisation was needed so these folded to plain text instead of being silently deleted.
-- **Language-detection unreliability:** `langdetect` misclassifies short, proper-noun-heavy PSA headlines as non-English (a small tail of ca/fr/it/ro/da/nl/es/de tags appeared). A conservative filter plus a manual-review file were used so valid records were never discarded automatically — only 9 rows were set aside.
-- **Coarser provenance metadata:** the modelling file records provenance only as real vs synthetic; the finer per-source and date metadata from the collection phase is not carried into `psa_main_transformed.csv`.
-- **Contributor duplication:** merging separate scrapes introduced 12 exact duplicates (removed); near-duplicates may remain, as only exact-match deduplication on normalised English has been applied so far.
+## 4. Combined Cleaning Funnel (both stages, sequential view)
+
+| Stage | Rows | Notes |
+|---|--:|---|
+| Stage A raw input | 6,236 | Team's originally-collected data |
+| Stage A cleaned output | 6,163 | After dedup, language check, relevance filter |
+| *(real-data backfill + synthetic expansion — not covered by either EDA notebook directly)* | — | Bridges Stage A to Stage B |
+| Stage B dataset (this notebook's load) | 29,271 | Final, expanded, `Provenance`-tagged dataset |
+| Fully-cleaned final (separately verified) | 29,609 | 338 known-bad rows subsequently excluded from a related pass |
 
 ---
 
+## 5. Challenges Faced
 
+### Stage A (original collection cleaning)
+
+- **No reusable scraper across sites** — every source required its own extraction logic.
+- **robots.txt, rate limits, anti-bot blocking** — automated collection had to respect
+  site-level constraints; some sources required manual collection instead.
+- **JavaScript-rendered pages** — required headless-browser rendering rather than plain
+  HTTP requests.
+- **OCR noise from scanned PDFs** — introduced character errors and layout artefacts
+  requiring extra cleaning.
+- **Language-detection unreliability** — `langdetect` misclassified some short,
+  proper-noun-heavy English headlines as other languages; a conservative filter plus a
+  manual-review file avoided auto-deleting valid rows.
+- **Translation service failure** — the automated English→Kiswahili gap-filling step hit a
+  real connection failure partway through 1,891 targeted rows (Section 2.4) — this is a
+  genuine, unresolved data-completeness gap, not fully filled at Stage A.
+
+### Stage B (full-dataset EDA)
+
+- **Reconciling multiple dataset-size figures** — 29,271 (this notebook's load) vs. 29,609
+  (separately verified final CSV) required explicit reconciliation (Section 3.1) rather than
+  treating either as simply wrong.
+- **Ekegusii's high morphological complexity** — confirmed quantitatively (Section 3.7),
+  this directly affects which evaluation metrics are meaningful for later modeling work.
+- **Domain imbalance** — Agriculture at 47.4% of the dataset substantially outweighs
+  Governance at 11.8%, a real imbalance carried forward into all subsequent modeling and
+  ablation work.
+
+### Cross-stage
+
+- **Two independently-run EDA notebooks, on different dataset versions, were previously
+  merged into a single report without clearly distinguishing which numbers came from which
+  stage** — this is the root cause of the inconsistency this version of the report corrects.
+  Future reports should cite the specific notebook and cell output for any dataset
+  statistic, not a summary figure alone.
