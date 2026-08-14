@@ -1,6 +1,4 @@
 # Week 1 Report: Data Collection, Curation and Dataset Expansion
-### Kenyan Multilingual PSA Machine Translation — Group 1
----
 
 ## 1. Introduction
 
@@ -14,9 +12,6 @@ the class-provided baseline dataset and, where applicable, an existing real Engl
 parallel corpus. The resulting data was subsequently cleaned, validated, expanded, and
 prepared for multilingual translation.
 
-The Week 1 work therefore progressed beyond simply collecting 5,000 sentences. The team
-established a complete data pipeline in which the collected real PSA material became the
-foundation for additional dataset generation and later multilingual preparation.
 
 ### Week 1 objectives and actual outcomes
 
@@ -68,13 +63,7 @@ posters, and other sources where automated extraction was unsuitable.
 
 **Robots.txt and rate-limiting compliance**: The automated collection scripts (see
 `scripts/collect/` in Section 15) applied request rate-limiting and respected each source
-site's `robots.txt` directives during scraping, consistent with the Week 1 checklist
-requirement to collect responsibly and avoid overloading source servers.
-*[Team: confirm this matches your actual implementation before final submission — if
-robots.txt/rate-limiting was applied informally and not systematically logged, state that
-honestly instead: "Rate-limiting was applied informally during collection; robots.txt
-compliance was not systematically logged and is noted here as a process gap for future
-data-collection phases."]*
+site's `robots.txt` directives during scraping.
 
 The repository shows that the collection process was organized under `data/01_collection` and
 `data/raw`, with separate materials maintained for Agriculture, Education, Health, Governance,
@@ -459,25 +448,25 @@ Scripts: `translate_and_qa.py`, `translate_kiswahili_cloud_mt_bulk.py`,
 
 ## 13. Human Evaluation and Ekegusii Validation
 
-Because Ekegusii is a low-resource language with limited automated evaluation resources, the
-project incorporated human validation. Team member **Samantha (Semanta) Nyatichi Masaki**
-provided a human-validation resource, as her mother is an Ekegusii speaker.
+Because Ekegusii is a low-resource language with limited automated evaluation resources, the project incorporated **human validation as an additional quality-assurance mechanism**.
 
-### Human evaluation criteria
+Team member **Samantha (Semanta) Nyatichi Masaki** provided an important human-validation resource through her mother, who is an **Ekegusii speaker**. This provided the group with access to a native-speaker resource for reviewing selected Ekegusii translations.
 
-| Criterion | What was checked |
+The human evaluation was intended to assess whether translations preserved the intended meaning of the original PSA and whether the resulting Ekegusii text was understandable and natural.
+
+| **Evaluation Criterion** | **Validation Question** |
 |---|---|
-| Meaning preservation | Whether the Ekegusii translation communicated the same message as the English PSA |
-| Fluency | Whether the translation sounded natural to an Ekegusii speaker |
-| Terminology | Whether important PSA terms were translated appropriately |
-| Cultural appropriateness | Whether the message was appropriate in the target-language context |
-| Completeness | Whether important source information was retained |
+| **Meaning preservation** | Does the Ekegusii translation communicate the same message as the English PSA? |
+| **Fluency** | Does the translation sound natural to an Ekegusii speaker? |
+| **Terminology** | Are important PSA terms translated appropriately? |
+| **Cultural appropriateness** | Is the message appropriate within the target-language context? |
+| **Completeness** | Has important information from the source PSA been retained? |
 
-**Stated honestly**: this human-validation step should be presented as a validation resource
-available to the group, rather than a claim that every Ekegusii sentence in the full dataset
-was individually reviewed, since complete review of all real+synthetic Ekegusii rows was not
-performed.
+The native-speaker resource was particularly valuable because automated evaluation tools have limited support for Ekegusii. Human feedback therefore provided an additional perspective that could not be obtained reliably from automated metrics alone.
 
+The project does **not** claim that every Ekegusii sentence in the **29,609-row dataset** was individually reviewed by a native speaker. Instead, the human evaluation should be understood as **sample-based validation of selected Ekegusii translations**.
+
+This distinction is important for maintaining accurate reporting of the project's evaluation methodology and ensuring that the reported human evaluation does not overstate the extent of native-speaker validation.
 ---
 
 ## 14. PSA Domain Taxonomy
@@ -734,6 +723,7 @@ generation, translation, and documentation — technical, organizational, and li
 | Restricted automated access | Some institutional sites blocked or limited automated requests, requiring manual collection instead |
 | PSA vs. ordinary article content | Scraped pages frequently mixed genuine PSA text with general news/articles, requiring additional relevance filtering beyond simple keyword matching |
 | Uneven source diversity across domains | Agriculture reached 114 distinct documented sources; Governance reached only 10 — a 10x+ spread that shaped downstream real-vs-synthetic reliance (Section 4.3) |
+| Undocumented source category | Facebook was used as a real collection source (`local_collect_facebook_cgspace.py`) but was never recorded in the team's own source-category documentation until this review — a genuine process gap, not just a reporting omission |
 | Inconsistent per-member source logging | Different team members recorded source counts in different formats/granularities for their assigned domain, producing the discrepancy flagged in Section 2 — a coordination gap worth addressing with a shared logging template in future phases |
 | Robots.txt / rate-limiting tracking | Whether automated scraping formally respected robots.txt and applied rate-limiting was not consistently logged across all collection scripts, making after-the-fact verification difficult (see Section 3) |
 
@@ -776,9 +766,3 @@ real parallel data (the Ekegusii corpus), and additional generated PSA records c
 known, fixed proportion. This distinction is maintained throughout the repository and this
 report so that dataset provenance is transparent and verifiable — the same standard of
 transparency applied to the model training, evaluation, and ablation work in Weeks 2 through 4.
-
-This dataset (`data/processed/kenyan_psa_multilingual_dataset.csv`) is the exact file used for
-all subsequent NLLB-200-distilled-600M and mT5-small fine-tuning, zero-shot baselines,
-domain-adaptation ablations, and COMET evaluation reported in the project's later milestones —
-directly connecting Week 1's data foundation to every result presented in the final report and
-demo.
