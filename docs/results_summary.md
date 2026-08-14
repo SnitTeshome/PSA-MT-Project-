@@ -49,7 +49,7 @@ domain-difficulty signal.
 Per-epoch mT5 En→Sw BLEU: 42.31 → 66.64 → 68.42 (epochs 1-3).
 
 **Independent corroboration of a shared finding**: a teammate's own separate
-fine-tuning attempt (in `Misc/`) found the same catastrophic-forgetting
+fine-tuning attempt (not part of this public repo) found the same catastrophic-forgetting
 pattern — BLEU dropped from 75.4 zero-shot to 3.9 after few-shot fine-tuning
 on English↔Kiswahili — consistent with the `data/agriculture` conclusion that
 fine-tuning underperformed prompting/zero-shot for this project's data scale.
