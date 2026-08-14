@@ -1,12 +1,5 @@
 # Week 1 Report: Data Collection, Curation and Dataset Expansion
 ### Kenyan Multilingual PSA Machine Translation — Group 1
-
-> **Note on this final version**: This report integrates the original Week 1 narrative with
-> figures verified directly against the final, authoritative dataset
-> (`kenyan_psa_multilingual_dataset.csv`, 29,609 rows). Two corrections from the original
-> draft are made explicit below rather than silently absorbed, consistent with this project's
-> standard of stating data provenance accurately.
-
 ---
 
 ## 1. Introduction
