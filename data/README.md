@@ -11,14 +11,19 @@ Layout agreed in the group instructions:
 
 ```
 data/
-├── raw/                 # one folder per domain — put your collected PSAs here
+├── raw/                  # one folder per domain — put your collected PSAs here
 │   ├── health/
 │   ├── agriculture/
 │   ├── education/
 │   ├── security/
 │   └── governance/
-└── processed/
-    └── psa_dataset_template.csv   # shared CSV template — see note below on which columns to fill
+├── processed/
+│   └── psa_dataset_template.csv   # shared CSV template — see note below on which columns to fill
+├── splits/                # train/dev/test splits used for evaluation — see splits/README.md
+├── 01_collection/ … 05_translated/   # numbered pipeline stages (Snit's later restructure,
+│                                     # see root README.md's own note on this)
+└── reference/, SOMALI_SOURCES.md, data_cache/   # supporting reference material, not part
+                                                   # of the raw-collection schema above
 ```
 
 ## Schema — every field must be filled
@@ -70,9 +75,36 @@ Columns beyond the raw-collection set above:
 | Field | Meaning |
 |---|---|
 | `<Language>_tool` (e.g. `Ekegusii_tool`) | How that cell was produced: `real_source` (pulled from a real bilingual corpus/document, not machine-translated), a model name (e.g. `qwen2.5_72b_instruct_awq`, `nllb_200`), or a tool identifier for other backends |
-| `<Language>_review_flag` | Empty if clean; `degenerate` if a translation-quality check flagged it and it hasn't been fixed yet — never silently dropped or force-accepted, see `../WEEK4_EKEGUSII_DEGENERATE_HANDOFF.md` |
-| `Content_Type_Flag` | Output of the PSA-vs-Press-Release-vs-Other classification framework (`../PSA FRAMEWORK.pdf`) where run; empty if not yet classified |
+| `<Language>_review_flag` | Empty if clean; `degenerate` if a translation-quality check flagged it and it hasn't been fixed yet — never silently dropped or force-accepted. Full investigation notes for the flagged rows are kept in an internal team handoff doc, not part of this public repo. |
+| `Content_Type_Flag` | Output of the PSA-vs-Press-Release-vs-Other classification framework (an internal team reference doc, not part of this public repo) where run; empty if not yet classified |
 | `Provenance` | `real` (from an actual published/collected source) or `synthetic` (LLM-generated to fill coverage gaps) — every row is marked, no exceptions |
+
+### Dataset composition — rows and columns per language
+
+29,609 rows × 21 columns total. Every row carries all five languages (English plus
+the four targets) — no row is missing a translation, so the row count is the same
+29,609 for each language. What varies by language is how those rows were produced
+and how many needed a second look:
+
+| Language | Dedicated columns | Rows | Produced by (`<Language>_tool`) | Flagged for review |
+|---|---|---|---|---|
+| English | 1 (`English`) | 29,609 | source language, not translated | — |
+| Ekegusii | 3 (`Ekegusii`, `_tool`, `_review_flag`) | 29,609 | qwen2.5_72b_instruct_awq 16,314; gemini 6,850; real_source 4,554; llama3_70b_instruct 1,409; qwen2.5_72b_instruct_awq_fullmech_refix 482 | 6,866 (23.2%) |
+| Kiswahili | 3 | 29,609 | real_source 10,901; cloud_mt_api 10,330; nllb_200 8,378 | 3,708 (12.5%) |
+| Somali | 3 | 29,609 | nllb_200 18,708; real_source 10,901 | 3,710 (12.5%) |
+| Dholuo | 3 | 29,609 | nllb_200_distilled_600m 15,000; real_source 10,901; nllb_200 3,708 | 3,868 (13.1%) |
+
+The remaining 8 columns (`PSA_ID`, `Domain`, `Sub_Category`, `Content_Type_Flag`,
+`Provenance`, `Source`, `Date`, `Metadata`) are shared PSA-level metadata, not
+per-language: 1 (English) + 4 × 3 (the four targets) + 8 shared = 21.
+
+Domain split: Agriculture 14,108, Education 4,152, Health 3,958, Security & Safety
+3,944, Governance 3,447. Provenance split: synthetic 15,000, real 14,609.
+
+Ekegusii carries both the heaviest LLM-generated share and the highest review-flag
+rate of the four targets, consistent with it having the least pre-existing MT
+coverage — see `docs/ekegusii_transfer_learning.md` for the fuller discussion of why
+Ekegusii is treated as the genuinely low-resource target in this project.
 
 `Sub_Category`, `Date`, and `Metadata` (the raw-collection fields defined above) are
 carried through to this file **only for rows traceable back to a raw domain CSV that
