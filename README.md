@@ -528,8 +528,8 @@ The models were trained for **5 epochs** using the expanded training data.
 | Epochs         | 5             | 5                    |
 | Training data  | Full dataset  | Full dataset         |
 | Optimizer      | Adafactor     | AdamW                |
+---
 ![Image](docs/images/image.png)
-
 ---
 
 ## Full-Scale Results
