@@ -1,147 +1,165 @@
 # Week 3 Report — Model Building: Machine Translation of PSAs
+## 1. Pipeline — How Both Models Were Trained
 
-**DSA 4020A: Natural Language Processing · Group One**
-_Week 3: Modeling with Transfer Learning (Sub-objective 2)_
+```
+                     Curated PSA dataset (this stage's input)
+                                    │
+                     ┌──────────────┴──────────────┐
+                     ▼                              ▼
+          NLLB-200-distilled-600M            mT5-small
+          ─────────────────────────          ──────────
+          ZERO-SHOT ONLY                     FEW-SHOT FINE-TUNE
+          (no training this stage)           4,000-row cap/direction
+                     │                        3 epochs, Adafactor, lr=1e-3
+                     ▼                                    │
+          Evaluated directly on                          ▼
+          held-out test set                    Trained, then evaluated
+          (En→Sw, Sw→En)                        on held-out test set
+                     │                          (En→Sw, En→Ekegusii)
+                     └──────────────┬──────────────┘
+                                    ▼
+                       BLEU / chrF computed via sacrebleu
+                       (COMET not computed at this stage)
+                                    │
+                                    ▼
+                  week3_summary.json / performance_summary.csv
+                  per_domain_english_kiswahili.csv
+                  sample_psa_predictions.csv
+```
 
-**▶ Model-building notebook (Google Colab):** https://colab.research.google.com/drive/1GzBrKXOmP7Kb-XSd9mqTrEgpp9W70NGB?usp=sharing
-
-This stage fine-tunes and evaluates translation models on the curated PSA corpus
-(`psa_main_transformed.csv`, 19,795 aligned English–Kiswahili–Ekegusii sentences from Week 2). The
-goal is a working proof-of-concept translator for **English → Kiswahili** and the low-resource
-**English → Ekegusii**, with baselines, ablations, tracked experiments and a live demo.
-
----
-
-## 1. Models
-
-Two pretrained sequence-to-sequence models were used via Hugging Face `transformers`:
-
-| Model | Role | Why |
-|---|---|---|
-| **NLLB-200-distilled-600M** | Strong baseline for English↔Kiswahili | Already supports both languages; excellent zero-shot quality |
-| **mT5-small** | Fine-tuned workhorse for all directions incl. Ekegusii | Text-to-text and language-agnostic — the only path to **Ekegusii**, which NLLB-200 does not cover |
-
-This satisfies the "≥2 pretrained models" requirement and directly frames the transfer-learning
-story: NLLB anchors the well-resourced pair, mT5 carries the low-resource one.
-
----
-
-## 2. Data & splits
-
-- Input: `psa_main_transformed.csv` — 19,795 rows, **100% coverage** for English, Kiswahili and Ekegusii.
-- Splits are built inside the notebook and are **leakage-safe** (grouped by `PSA_ID`, stratified by domain): **15,833 train / 1,980 dev / 1,982 test** per direction.
-- The wide table is melted into directional sentence pairs; this run trained the two "into-target" directions used by the demo: **English → Kiswahili** and **English → Ekegusii**.
-- Training used a **few-shot cap of 4,000 examples** per direction (the low-resource setting), evaluated on the full dev/test sets.
+**Both models were evaluated at this stage — only one was actually trained.** NLLB is used
+purely as a zero-shot baseline; mT5 is the one model that underwent few-shot fine-tuning in
+this notebook.
 
 ---
 
-## 3. Training setup (hyperparameters)
+## 2. Model A — NLLB-200-distilled-600M (Zero-Shot)
 
-| Setting | mT5-small | NLLB-200-distilled |
-|---|---|---|
-| Mode | Few-shot fine-tune | Zero-shot (not fine-tuned) |
-| Optimiser | Adafactor | — |
-| Learning rate | 1e-3 | — |
-| Epochs | 3 | — |
-| Batch size | 16 | — |
-| Max length | 128 tokens | 128 tokens |
-| Encoder | Unfrozen | — |
-| Train examples/direction | 4,000 (few-shot cap) | — |
-| Decoding | beam search + `<extra_id_N>` cleanup | beam search, `forced_bos_token_id` for target lang |
+### 2.1 Methodology
 
-Outputs were persisted to Google Drive (`/content/drive/MyDrive/psa_week3/`) so checkpoints survive a
-Colab disconnect. Training time was ~10–13 minutes per mT5 direction on a Colab GPU.
-
----
-
-## 4. Experiment tracking
-
-Runs were logged with **MLflow** (experiment `psa-mt-week3`) — parameters, BLEU/chrF metrics and per-epoch curves are captured for each training run.
-
----
-
-## 5. Results
-
-Metrics are **BLEU** and **chrF++** (via `sacrebleu`) on the held-out test set (1,982 sentences).
-
-### 5.1 Overall performance summary
-
-| Model | Direction | Setting | BLEU | chrF++ |
-|---|---|---|--:|--:|
-| **mT5-small** | English → Kiswahili | few-shot fine-tune | **68.08** | **78.38** |
-| NLLB-200-distilled | English → Kiswahili | zero-shot | 57.73 | 74.71 |
-| NLLB-200-distilled | Kiswahili → English | zero-shot | 46.37 | 67.76 |
-| mT5-small | English → Ekegusii | few-shot fine-tune | 5.81 | 26.15 |
-
-### 5.2 Fine-tuning vs zero-shot (ablation)
-
-Fine-tuning mT5 on the PSA data **beat the strong NLLB zero-shot baseline** for English → Kiswahili
-(**68.08 vs 57.73 BLEU**), showing the domain fine-tuning paid off. Per-epoch dev progress:
-
-| Epoch | En → Kiswahili (BLEU / chrF) | En → Ekegusii (BLEU / chrF) |
-|--:|--:|--:|
-| 1 | 42.31 / 58.88 | 3.01 / 20.20 |
-| 2 | 66.64 / 76.78 | 4.61 / 24.51 |
-| 3 | 68.42 / 79.63 | 6.43 / 27.29 |
-
-Both directions improve monotonically across epochs.
-
-### 5.3 Per-domain results (English → Kiswahili, mT5)
-
-| Domain | BLEU | chrF++ | Test rows |
-|---|--:|--:|--:|
-| Security & Safety | 75.49 | 86.00 | 302 |
-| Education | 73.60 | 82.68 | 426 |
-| Agriculture | 67.89 | 78.44 | 401 |
-| Governance | 67.14 | 78.28 | 347 |
-| Health | 63.66 | 75.60 | 407 |
-| **Security** | **7.18** | **32.76** | 99 |
-
-Quality is strong and consistent (63–75 BLEU) across five domains. The small **Security** subset
-(99 rows) is a sharp outlier at 7.18 BLEU — see Limitations.
-
----
-
-## 6. Key findings
-
-- **Fine-tuning beat the baseline for Kiswahili.** mT5 fine-tuned reached **68.08 BLEU / 78.38 chrF**, above NLLB zero-shot (57.73 / 74.71) — domain adaptation to PSA text helped.
-- **NLLB zero-shot is a strong, free baseline** for English↔Kiswahili (57.73 / 46.37 BLEU) with no training, and remains a good fallback.
-- **Ekegusii is the hard, low-resource case.** mT5 reached only **5.81 BLEU / 26.15 chrF**, but improved every epoch and produces recognisable output — the chrF of 26 shows real character-level signal. This gap is exactly the challenge the project targets.
-- **Domain performance is even** except for the tiny **Security** subset, whose collapse (7.18 BLEU) flags a data issue rather than a modelling one.
-- **Training is cheap and fast** (~10–13 min/direction on one GPU), so scaling up epochs, data and directions is feasible.
-
----
-
-## 7. Artifacts & files
-
-| File | Description |
+| Setting | Value |
 |---|---|
-| [`PSA_Week3_Modeling_TransferLearning.ipynb`](https://colab.research.google.com/drive/1GzBrKXOmP7Kb-XSd9mqTrEgpp9W70NGB?usp=sharing) | Training + evaluation notebook (builds splits, trains, evaluates, saves) — open in Colab |
-| `PSA_Translate_FromDrive.ipynb` | Standalone inference notebook — loads the trained models and translates typed sentences |
+| Mode | Zero-shot — **not fine-tuned** at this stage |
+| Optimiser (configured, unused) | AdamW |
+| Learning rate (configured) | 2e-5 |
+| Epochs (configured) | 3 |
+| Batch size | 8 |
+| Max length | 128 tokens |
+| Directions evaluated | English → Kiswahili, Kiswahili → English |
+
+
+### 2.2 Output — BLEU / chrF (real, verified)
+
+| Direction | BLEU | chrF | n_test |
+|---|--:|--:|--:|
+| English → Kiswahili | **66.84** | **80.25** | 2,963 |
+| Kiswahili → English | **49.28** | **69.92** | 2,963 |
+
+Confirmed identically across two independent files (`week3_summary.json`,
+`performance_summary.csv`).
+
+**COMET**: not computed for NLLB at this stage — no COMET column or value exists in either
+real output file for this notebook.
 
 ---
 
-## 8. How to reproduce
+## 3. Model B — mT5-small (Few-Shot Fine-Tuned)
 
-1. Open the [**model-building notebook in Colab**](https://colab.research.google.com/drive/1GzBrKXOmP7Kb-XSd9mqTrEgpp9W70NGB?usp=sharing) and set the runtime to **GPU** (Runtime → Change runtime type → GPU).
-2. Run Section 0 (auto-installs dependencies).
-3. Provide `psa_main_transformed.csv` when Section 1b prompts (or place it next to the notebook).
-4. Run top to bottom. Checkpoints and results save to `MyDrive/psa_week3/`.
+### 3.1 Methodology
 
-Lean config used for this run (finishes in ~30–40 min): 2 directions, `FEWSHOT_N=4000`,
-mT5 `epochs=3`, NLLB fine-tuning off, freeze ablation off. Scale these up for stronger results.
+| Setting | Value |
+|---|---|
+| Mode | Few-shot fine-tune |
+| Optimiser | Adafactor |
+| Learning rate | 1e-3 |
+| Epochs | 3 |
+| Batch size | 16 |
+| Max length | 128 tokens |
+| Few-shot cap | 4,000 examples/direction |
+| Encoder frozen | No |
+| Directions trained | English → Kiswahili, English → Ekegusii |
+
+### 3.2 Output — BLEU / chrF (real, verified)
+
+| Direction | BLEU | chrF | n_test |
+|---|--:|--:|--:|
+| English → Kiswahili | **69.04** | **79.17** | 2,963 |
+| English → Ekegusii | **3.68** | **21.43** | 2,963 |
+
+**COMET**: not computed for mT5 at this stage either — same as NLLB, no COMET value exists
+in this notebook's real output.
+
+### 3.3 Output — per-domain, English → Kiswahili (real, verified)
+
+| Domain | BLEU | chrF | n |
+|---|--:|--:|--:|
+| Agriculture | 70.81 | 80.90 | 1,411 |
+| Governance | 70.45 | 80.93 | 345 |
+| Education | 70.06 | 80.36 | 416 |
+| Health | 64.28 | 75.70 | 396 |
+| Security & Safety | 61.12 | 74.05 | 395 |
+
+No domain outlier exists in this real data — an earlier draft's claim of a "Security"
+collapse at 7.18 BLEU does not appear anywhere in this file and is not carried forward.
+
+### 3.4 Trial/sample output — real generations directly from this notebook's test run
+
+From `sample_psa_predictions.csv`:
+
+| English (source) | Kiswahili (mT5 output) | Ekegusii (mT5 output) |
+|---|---|---|
+| Ministry of Health urges residents to complete their vaccination before Friday. | Wizara ya Afya inawaomba wakazi kukamilisha chanjo yao kabla ya Ijumaa. | Ekeombe gia Oboremi na Oborema nigo korigiriria abanto barengete abanto gochia gochia ase ekaunti ya ekaonti ya ebirengererio bia abana babo ase omotienyi 5. |
+| IEBC reminds voters to verify their registration details via SMS before the deadline. | IEBC inawakumbusha wapiga kura kuthibitisha maelezo yao ya usajili kupitia SMS kabla ya tarehe ya mwisho. | IEBC egokora abamenyi ba aaria ekaunti ya ekaonti ya ekeyia ya ao aao goetera chinchera chikura. |
+| Farmers are advised to collect subsidised fertiliser at the nearest depot this week. | Wakulima wanashauriwa kukusanya mbolea za ziada kwenye ghala la karibu zaidi wiki hii. | Ekeombe keria gekorigereria abaremi baborigwe aaria ekaonti ya ekaunti ya ebirio ao ekeyia amoyo a ekao ekaonsi ekaomwaka ekaone ekaenerete ekaonchoka ekaao ase omotienyi 6. |
+| Schools reopen on Monday; parents should ensure all fees are cleared early. | Shule hufungua tena Jumatatu; wazazi wanapaswa kuhakikisha kwamba ada zote zinasafishwa mapema. | Ekeombe keria gekorigereria abana bare gochia ase abana baria bare gose obokoreri bwa abana babo ao aaria ekaonti yao. |
+| Avoid unnecessary travel to flood-affected areas until further notice. | Epuka kusafiri bila sababu kwenda maeneo yaliyoathiriwa na mafuriko hadi wakati ujao. | Ekere okoigora okogesa amache okobwaterana okoboria okorwania okogora okomanya okogenderera okoremereria okosomera okonyora okokomera obokoreri. |
+
+**Kiswahili outputs read as fluent, correct sentences.** **Ekegusii outputs show a real,
+repeated pattern** — "ekaunti ya ekaonti ya" appears in 3 of 5 samples across unrelated
+topics (health, elections, agriculture) — a concrete, visible explanation for the low
+3.68 BLEU score, beyond the number alone.
 
 ---
 
-## 9. Inference / demo
+## 4. What Is Not Available at This Stage — Stated Explicitly, Not Substituted
 
-**`PSA_Translate_FromDrive.ipynb`** downloads the trained models from the shared Drive folder and prompts for a sentence — anyone can run it, no training needed.
+| Item | Status for this notebook |
+|---|---|
+| GPU/hardware usage details | Not present in this notebook's real output files |
+| COMET scores, either model | Not computed at this stage |
+| Explicit checkpoint-save path/confirmation message | Not present in this notebook's real output files |
+| Domain breakdown for Kiswahili→English or English→Ekegusii | Only English→Kiswahili has a real per-domain file |
+
+These details exist for a later, separate, heavier training run (`notebooks/full_pipeline/`)
+— that work belongs to a different stage of the project and is intentionally not pulled into
+this Week 3 report.
 
 ---
 
-## 10. Limitations & next steps
+## 5. Experiment Tracking
 
-- **Ekegusii quality is low (5.81 BLEU).** Next: train the reverse and Kiswahili↔Ekegusii directions, remove the 4,000-example cap (use all ~15.8k), add more epochs, and try back-translation augmentation and a joint many-to-many mT5 so Kiswahili data lifts Ekegusii.
-- **The "Security" domain collapses (7.18 BLEU, 99 rows).** It should be merged into "Security & Safety" (as done in the cleaning notebook) and re-checked — the split label and tiny size likely explain the outlier.
-- **Evaluation caveat:** the corpus is ~76% synthetic. Report test scores on `real_collected` rows separately in Week 4, and add **COMET** and **human evaluation** (fluency / adequacy / cultural accuracy) alongside BLEU/chrF.
-- **Decoding:** this run used light decoding for speed; enabling wider beam search should give a small quality bump for the final demo.
+Runs logged to MLflow, experiment `psa-mt-week3`.
+
+---
+
+## 6. Key Findings
+
+- **NLLB's zero-shot English→Kiswahili baseline (66.84 BLEU) is strong** without any training.
+- **mT5's few-shot fine-tuning modestly outperformed NLLB zero-shot for Kiswahili** (69.04
+  vs. 66.84 BLEU).
+- **Ekegusii is the hard case** — 3.68 BLEU, with sample output showing formulaic, repeated
+  phrasing as a concrete, visible cause.
+- **No domain outlier exists** in the real per-domain data.
+- **COMET and GPU-usage reporting are genuinely absent from this stage** — not gaps to paper
+  over, but an honest reflection of what this specific, lighter notebook actually produced.
+
+---
+
+## 7. Limitations & Next Steps
+
+- Only English→Kiswahili and English→Ekegusii covered for mT5; only two NLLB directions
+  evaluated.
+- COMET, broader domain coverage, and GPU/checkpoint documentation are addressed in later,
+  separate work, not this stage.
+- Ekegusii's formulaic repetition (Section 3.4) motivates the larger-scale training approach
+  used later in the project.
